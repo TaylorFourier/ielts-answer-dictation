@@ -88,6 +88,7 @@ export default function DictationApp() {
   const [progressByBook, setProgressByBook] = useState(emptyProgress);
   const audioRef = useRef<HTMLAudioElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const autoPlayNextRef = useRef(false);
 
   const book = books.find((item) => item.id === activeBook) ?? books[0];
   const current = deck[position];
@@ -108,6 +109,7 @@ export default function DictationApp() {
 
   const startRound = useCallback((source: WordItem[], size: number) => {
     const nextDeck = shuffle(source).slice(0, size === 0 ? source.length : size);
+    autoPlayNextRef.current = false;
     setDeck(nextDeck);
     setPosition(0);
     setAnswer('');
@@ -183,6 +185,9 @@ export default function DictationApp() {
       return;
     }
     const isCorrect = !skip && normalizeAnswer(answer) === normalizeAnswer(current.word);
+    if (!isCorrect) {
+      setDeck((currentDeck) => [...currentDeck, current]);
+    }
     setPhase(isCorrect ? 'correct' : 'incorrect');
     setCorrectCount((count) => count + (isCorrect ? 1 : 0));
     setReviewCount((count) => count + (isCorrect ? 0 : 1));
@@ -190,18 +195,32 @@ export default function DictationApp() {
     recordAttempt(isCorrect, current.id);
   }, [answer, current, phase, recordAttempt]);
 
-  const nextWord = useCallback(() => {
+  const nextWord = useCallback((autoPlay = false) => {
     if (phase === 'answering' || phase === 'finished') return;
     if (position >= deck.length - 1) {
       setPhase('finished');
       return;
     }
+    autoPlayNextRef.current = autoPlay;
     setPosition((value) => value + 1);
     setAnswer('');
     setPhase('answering');
     setMessage('');
     window.setTimeout(() => inputRef.current?.focus(), 40);
   }, [deck.length, phase, position]);
+
+  useEffect(() => {
+    if (phase !== 'correct') return;
+    const timer = window.setTimeout(() => nextWord(true), 300);
+    return () => window.clearTimeout(timer);
+  }, [nextWord, phase]);
+
+  useEffect(() => {
+    if (phase !== 'answering' || !autoPlayNextRef.current) return;
+    autoPlayNextRef.current = false;
+    const timer = window.setTimeout(() => void playAudio(), 30);
+    return () => window.clearTimeout(timer);
+  }, [current?.audioUrl, phase, playAudio]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -282,7 +301,7 @@ export default function DictationApp() {
           <div className="progress-track"><i style={{ width: `${roundProgress}%` }} /></div>
           <dl>
             <div><dt>正确</dt><dd className="success">{correctCount}</dd></div>
-            <div><dt>待复习</dt><dd>{reviewCount}</dd></div>
+            <div><dt>错误次数</dt><dd>{reviewCount}</dd></div>
             <div><dt>正确率</dt><dd>{accuracy}%</dd></div>
           </dl>
         </aside>
@@ -298,7 +317,7 @@ export default function DictationApp() {
               <p className="eyebrow">ROUND COMPLETE</p>
               <h2>这一轮完成了</h2>
               <strong>{accuracy}%</strong>
-              <p>答对 {correctCount} 词，{reviewCount} 词需要再复习</p>
+              <p>答对 {correctCount} 次，错误 {reviewCount} 次；答错词均已再次拼写</p>
               <button onClick={() => startRound(words, sessionSize)}>再练一组</button>
             </div>
           ) : (
@@ -333,7 +352,8 @@ export default function DictationApp() {
                   <h2>{current.word}</h2>
                   <p className="pronunciation">{current.pronunciation || '暂无音标'}</p>
                   <p className="definition">{current.definition}</p>
-                  <button onClick={nextWord}>{position === deck.length - 1 ? '查看本轮结果' : '下一个单词'} <span>→</span></button>
+                  {phase === 'incorrect' && <p className="retry-note">这个词已加入本轮末尾，稍后会再次听写。</p>}
+                  <button onClick={() => nextWord()}>{position === deck.length - 1 ? '查看本轮结果' : '下一个单词'} <span>→</span></button>
                 </div>
               )}
             </>
@@ -359,7 +379,7 @@ export default function DictationApp() {
             ))}
           </div>
 
-          <div className="tip-box"><span>小提示</span><p>先完整听一遍，再根据音节拆分拼写。答错的词会计入本轮待复习。</p></div>
+          <div className="tip-box"><span>小提示</span><p>拼写正确后会自动播放下一词；答错的词会在本轮末尾再次出现。</p></div>
         </aside>
       </section>
     </main>
