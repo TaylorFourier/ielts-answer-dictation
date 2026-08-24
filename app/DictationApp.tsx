@@ -151,9 +151,11 @@ export default function DictationApp() {
     try {
       audioRef.current.playbackRate = speed;
       audioRef.current.currentTime = 0;
+      if (audioRef.current.readyState === 0) audioRef.current.load();
       await audioRef.current.play();
-    } catch {
-      setMessage('音频播放被浏览器拦截了，请再点击一次播放按钮。');
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setMessage('音频加载失败，请刷新页面后重试。');
     }
   }, [current, speed]);
 
@@ -226,7 +228,7 @@ export default function DictationApp() {
 
   return (
     <main className="app-shell">
-      <audio ref={audioRef} src={current?.audioUrl} preload="none" />
+      <audio ref={audioRef} src={current?.audioUrl} preload="metadata" playsInline />
       <header className="topbar">
         <div className="brand-mark">听</div>
         <div>
