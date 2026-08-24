@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type BookId = 'high-frequency' | 'basic' | 'advanced';
 type Phase = 'answering' | 'correct' | 'incorrect' | 'finished';
+type AppView = 'practice' | 'wordbook' | 'mistakes';
+type WordbookFilter = 'all' | 'practiced' | 'unpracticed';
 
 type WordItem = {
   id: number;
@@ -17,6 +19,8 @@ type BookProgress = {
   attempted: number;
   correct: number;
   mastered: number[];
+  practiced: number[];
+  wrong: number[];
 };
 
 const books: Array<{
@@ -54,9 +58,9 @@ const books: Array<{
 ];
 
 const emptyProgress: Record<BookId, BookProgress> = {
-  'high-frequency': { attempted: 0, correct: 0, mastered: [] },
-  basic: { attempted: 0, correct: 0, mastered: [] },
-  advanced: { attempted: 0, correct: 0, mastered: [] },
+  'high-frequency': { attempted: 0, correct: 0, mastered: [], practiced: [], wrong: [] },
+  basic: { attempted: 0, correct: 0, mastered: [], practiced: [], wrong: [] },
+  advanced: { attempted: 0, correct: 0, mastered: [], practiced: [], wrong: [] },
 };
 
 function shuffle<T>(items: T[]) {
@@ -74,6 +78,9 @@ function normalizeAnswer(value: string) {
 
 export default function DictationApp() {
   const [activeBook, setActiveBook] = useState<BookId>('high-frequency');
+  const [activeView, setActiveView] = useState<AppView>('practice');
+  const [wordbookFilter, setWordbookFilter] = useState<WordbookFilter>('all');
+  const [librarySearch, setLibrarySearch] = useState('');
   const [words, setWords] = useState<WordItem[]>([]);
   const [deck, setDeck] = useState<WordItem[]>([]);
   const [position, setPosition] = useState(0);
@@ -85,8 +92,10 @@ export default function DictationApp() {
   const [speed, setSpeed] = useState(1);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const [libraryMessage, setLibraryMessage] = useState('');
   const [progressByBook, setProgressByBook] = useState(emptyProgress);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const libraryAudioRef = useRef<HTMLAudioElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const autoPlayNextRef = useRef(false);
 
@@ -99,7 +108,17 @@ export default function DictationApp() {
     for (const item of books) {
       try {
         const stored = localStorage.getItem(`ielts-dictation-progress:${item.id}`);
-        if (stored) restored[item.id] = JSON.parse(stored) as BookProgress;
+        if (stored) {
+          const parsed = JSON.parse(stored) as Partial<BookProgress>;
+          const mastered = Array.isArray(parsed.mastered) ? parsed.mastered : [];
+          restored[item.id] = {
+            attempted: Number(parsed.attempted) || 0,
+            correct: Number(parsed.correct) || 0,
+            mastered,
+            practiced: Array.isArray(parsed.practiced) ? parsed.practiced : mastered,
+            wrong: Array.isArray(parsed.wrong) ? parsed.wrong : [],
+          };
+        }
       } catch {
         // A malformed local record should never block practice.
       }
@@ -167,10 +186,16 @@ export default function DictationApp() {
       const mastered = isCorrect
         ? Array.from(new Set([...currentProgress.mastered, wordId]))
         : currentProgress.mastered;
+      const practiced = Array.from(new Set([...currentProgress.practiced, wordId]));
+      const wrong = isCorrect
+        ? currentProgress.wrong
+        : Array.from(new Set([...currentProgress.wrong, wordId]));
       const next = {
         attempted: currentProgress.attempted + 1,
         correct: currentProgress.correct + (isCorrect ? 1 : 0),
         mastered,
+        practiced,
+        wrong,
       };
       localStorage.setItem(`ielts-dictation-progress:${activeBook}`, JSON.stringify(next));
       return { ...previous, [activeBook]: next };
@@ -223,6 +248,7 @@ export default function DictationApp() {
   }, [current?.audioUrl, phase, playAudio]);
 
   useEffect(() => {
+    if (activeView !== 'practice') return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code === 'Space') {
         event.preventDefault();
@@ -238,38 +264,75 @@ export default function DictationApp() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [checkAnswer, nextWord, phase, playAudio]);
+  }, [activeView, checkAnswer, nextWord, phase, playAudio]);
 
   const accuracy = useMemo(() => {
     const answered = correctCount + reviewCount;
     return answered ? Math.round((correctCount / answered) * 100) : 0;
   }, [correctCount, reviewCount]);
 
+  const activeProgress = progressByBook[activeBook];
+  const practicedIds = useMemo(() => new Set(activeProgress.practiced), [activeProgress.practiced]);
+  const wrongIds = useMemo(() => new Set(activeProgress.wrong), [activeProgress.wrong]);
+  const visibleLibraryWords = useMemo(() => {
+    const query = normalizeAnswer(librarySearch);
+    return words.filter((item) => {
+      if (activeView === 'mistakes' && !wrongIds.has(item.id)) return false;
+      if (activeView === 'wordbook' && wordbookFilter === 'practiced' && !practicedIds.has(item.id)) return false;
+      if (activeView === 'wordbook' && wordbookFilter === 'unpracticed' && practicedIds.has(item.id)) return false;
+      if (!query) return true;
+      return normalizeAnswer(`${item.word} ${item.definition} ${item.pronunciation}`).includes(query);
+    });
+  }, [activeView, librarySearch, practicedIds, wordbookFilter, words, wrongIds]);
+
+  const playLibraryWord = useCallback(async (item: WordItem) => {
+    if (!libraryAudioRef.current) return;
+    setLibraryMessage('');
+    try {
+      libraryAudioRef.current.src = item.audioUrl;
+      libraryAudioRef.current.playbackRate = speed;
+      libraryAudioRef.current.currentTime = 0;
+      await libraryAudioRef.current.play();
+    } catch {
+      setLibraryMessage('音频加载失败，请稍后重试。');
+    }
+  }, [speed]);
+
   return (
     <main className="app-shell">
       <audio ref={audioRef} src={current?.audioUrl} preload="metadata" playsInline />
+      <audio ref={libraryAudioRef} preload="none" playsInline />
       <header className="topbar">
         <div className="brand-mark">听</div>
         <div>
           <p className="eyebrow">IELTS LISTENING LAB</p>
           <h1>答案词听写训练</h1>
         </div>
-        <div className="control-cluster">
-          <label htmlFor="round-size">每轮</label>
-          <select
-            id="round-size"
-            value={sessionSize}
-            onChange={(event) => setSessionSize(Number(event.target.value))}
-          >
-            <option value="10">10 词</option>
-            <option value="20">20 词</option>
-            <option value="50">50 词</option>
-            <option value="0">整本</option>
-          </select>
-          <button className="reset-button" onClick={() => startRound(words, sessionSize)} disabled={!words.length}>
-            换一组
+        <nav className="view-switcher" aria-label="功能切换">
+          <button className={activeView === 'practice' ? 'selected' : ''} onClick={() => setActiveView('practice')}>听写</button>
+          <button className={activeView === 'wordbook' ? 'selected' : ''} onClick={() => setActiveView('wordbook')}>单词书</button>
+          <button className={activeView === 'mistakes' ? 'selected' : ''} onClick={() => setActiveView('mistakes')}>
+            错词集 <span>{activeProgress.wrong.length}</span>
           </button>
-        </div>
+        </nav>
+        {activeView === 'practice' && (
+          <div className="control-cluster">
+            <label htmlFor="round-size">每轮</label>
+            <select
+              id="round-size"
+              value={sessionSize}
+              onChange={(event) => setSessionSize(Number(event.target.value))}
+            >
+              <option value="10">10 词</option>
+              <option value="20">20 词</option>
+              <option value="50">50 词</option>
+              <option value="0">整本</option>
+            </select>
+            <button className="reset-button" onClick={() => startRound(words, sessionSize)} disabled={!words.length}>
+              换一组
+            </button>
+          </div>
+        )}
       </header>
 
       <section className="book-grid" aria-label="选择词书">
@@ -286,12 +349,13 @@ export default function DictationApp() {
               <strong>{item.name}</strong>
               <span>{item.count} 词</span>
               <i>{item.description}</i>
-              <small>已掌握 {progress.mastered.length} / {item.count}</small>
+              <small>已练 {progress.practiced.length} · 错词 {progress.wrong.length}</small>
             </button>
           );
         })}
       </section>
 
+      {activeView === 'practice' ? (
       <section className="practice-layout">
         <aside className="session-panel">
           <span className="panel-label">本轮进度</span>
@@ -382,6 +446,88 @@ export default function DictationApp() {
           <div className="tip-box"><span>小提示</span><p>拼写正确后会自动播放下一词；答错的词会在本轮末尾再次出现。</p></div>
         </aside>
       </section>
+      ) : (
+        <section className="library-panel">
+          <header className="library-header">
+            <div>
+              <p className="eyebrow">{book.name}</p>
+              <h2>{activeView === 'wordbook' ? '单词书' : '错词集'}</h2>
+              <p>
+                {activeView === 'wordbook'
+                  ? `共 ${words.length} 词，已练 ${activeProgress.practiced.length} 词`
+                  : `共记录 ${activeProgress.wrong.length} 个曾经答错的单词`}
+              </p>
+            </div>
+            <label className="library-search">
+              <span>搜索单词</span>
+              <input
+                value={librarySearch}
+                onChange={(event) => setLibrarySearch(event.target.value)}
+                placeholder="输入英文、释义或音标…"
+              />
+            </label>
+          </header>
+
+          {activeView === 'wordbook' && (
+            <div className="library-filters" aria-label="单词状态筛选">
+              {([
+                ['all', `全部 ${words.length}`],
+                ['practiced', `已练 ${activeProgress.practiced.length}`],
+                ['unpracticed', `未练 ${Math.max(0, words.length - activeProgress.practiced.length)}`],
+              ] as Array<[WordbookFilter, string]>).map(([value, label]) => (
+                <button
+                  key={value}
+                  className={wordbookFilter === value ? 'selected' : ''}
+                  onClick={() => setWordbookFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="library-result-bar">
+            <span>当前显示 {visibleLibraryWords.length} 词</span>
+            {librarySearch && <button onClick={() => setLibrarySearch('')}>清除搜索</button>}
+          </div>
+
+          {loading ? (
+            <div className="library-empty"><span className="loader" /><h3>正在准备词库…</h3></div>
+          ) : visibleLibraryWords.length ? (
+            <div className="word-list">
+              {visibleLibraryWords.map((item) => {
+                const hasPracticed = practicedIds.has(item.id);
+                const wasWrong = wrongIds.has(item.id);
+                return (
+                  <article className={`word-entry ${wasWrong ? 'was-wrong' : ''}`} key={item.id}>
+                    <div className="word-entry-heading">
+                      <button onClick={() => void playLibraryWord(item)} aria-label={`播放 ${item.word} 的音频`}>▶</button>
+                      <div>
+                        <strong>{item.word}</strong>
+                        <span>{item.pronunciation || '暂无音标'}</span>
+                      </div>
+                      <small>#{String(item.id).padStart(3, '0')}</small>
+                    </div>
+                    <p>{item.definition || '暂无释义'}</p>
+                    <div className="word-statuses">
+                      <span className={hasPracticed ? 'practiced' : 'unpracticed'}>{hasPracticed ? '已练' : '未练'}</span>
+                      {wasWrong && <span className="wrong">曾答错</span>}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="library-empty">
+              <span>{activeView === 'mistakes' && !librarySearch ? '✓' : '⌕'}</span>
+              <h3>{activeView === 'mistakes' && !librarySearch ? '这里还没有错词' : '没有找到匹配的单词'}</h3>
+              <p>{activeView === 'mistakes' && !librarySearch ? '开始听写后，答错的单词会自动收录在这里。' : '换个关键词或筛选条件试试。'}</p>
+            </div>
+          )}
+
+          {libraryMessage && <p className="library-message" role="alert">{libraryMessage}</p>}
+        </section>
+      )}
     </main>
   );
 }

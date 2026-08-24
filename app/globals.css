@@ -104,6 +104,13 @@ kbd { min-width: 48px; padding: 5px 7px; text-align: center; border: 1px solid #
 .reset-button { padding: 0 13px; cursor: pointer; font-weight: 700; }
 .reset-button:disabled { cursor: wait; opacity: .5; }
 
+.view-switcher { display: flex; gap: 4px; margin-left: auto; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.72); }
+.view-switcher button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 8px; color: var(--muted); background: transparent; cursor: pointer; font-size: 12px; font-weight: 700; }
+.view-switcher button.selected { color: white; background: var(--ink); box-shadow: 0 4px 12px rgba(40,52,51,.16); }
+.view-switcher button span { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 3px; padding: 0 5px; border-radius: 999px; color: #a24737; background: #ffe7e2; font-size: 9px; }
+.view-switcher button.selected span { color: var(--ink); background: white; }
+.view-switcher + .control-cluster { margin-left: 4px; }
+
 .book-card { min-height: 135px; }
 .book-card small { grid-column: 1 / -1; color: var(--mint); font-size: 11px; font-weight: 800; }
 .book-card.active small { color: white; }
@@ -148,13 +155,52 @@ kbd { min-width: 48px; padding: 5px 7px; text-align: center; border: 1px solid #
 .speed-switcher button { min-height: 29px; border: 0; border-radius: 7px; color: var(--muted); background: transparent; cursor: pointer; font-size: 10px; }
 .speed-switcher button.selected { color: var(--ink); background: white; box-shadow: 0 2px 8px rgba(44,65,59,.09); font-weight: 800; }
 
+.library-panel { min-height: 520px; padding: 28px; border: 1px solid var(--line); border-radius: 24px; background: rgba(255,255,255,.88); box-shadow: 0 16px 50px rgba(44,65,59,.07); }
+.library-header { display: flex; align-items: end; justify-content: space-between; gap: 24px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+.library-header h2 { margin: 2px 0 6px; font: 700 28px/1.2 Georgia, "Noto Serif SC", serif; }
+.library-header > div > p:last-child { margin: 0; color: var(--muted); font-size: 13px; }
+.library-search { display: grid; gap: 6px; width: min(360px, 42%); color: var(--muted); font-size: 11px; font-weight: 700; }
+.library-search input { width: 100%; min-height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 11px; color: var(--ink); background: white; outline: 0; }
+.library-search input:focus { border-color: var(--mint); box-shadow: 0 0 0 3px rgba(42,142,123,.12); }
+.library-filters { display: flex; flex-wrap: wrap; gap: 7px; margin: 20px 0 8px; }
+.library-filters button { min-height: 34px; padding: 0 13px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: white; cursor: pointer; font-size: 11px; font-weight: 700; }
+.library-filters button.selected { color: white; border-color: var(--mint); background: var(--mint); }
+.library-result-bar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--muted); font-size: 11px; }
+.library-result-bar button { border: 0; color: var(--mint); background: transparent; cursor: pointer; font-size: 11px; font-weight: 800; }
+.word-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)); gap: 11px; }
+.word-entry { display: grid; gap: 12px; min-height: 148px; padding: 16px; border: 1px solid var(--line); border-radius: 15px; background: #fff; }
+.word-entry.was-wrong { border-color: rgba(239,118,95,.38); background: linear-gradient(145deg, #fff 55%, #fff8f6); }
+.word-entry-heading { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.word-entry-heading > button { display: grid; place-items: center; width: 38px; height: 38px; padding-left: 3px; border: 0; border-radius: 50%; color: white; background: var(--mint); cursor: pointer; font-size: 12px; }
+.word-entry-heading > div { min-width: 0; }
+.word-entry-heading strong { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font: 700 18px/1.2 Georgia, serif; }
+.word-entry-heading div span { display: block; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 12px/1.3 Georgia, serif; }
+.word-entry-heading small { align-self: start; color: #a9b1af; font-size: 9px; }
+.word-entry > p { min-height: 34px; margin: 0; color: #53615e; font-size: 12px; line-height: 1.5; }
+.word-statuses { display: flex; gap: 6px; margin-top: auto; }
+.word-statuses span { padding: 4px 8px; border-radius: 999px; font-size: 9px; font-weight: 800; }
+.word-statuses .practiced { color: #217765; background: var(--mint-soft); }
+.word-statuses .unpracticed { color: #7d8885; background: #edf1ef; }
+.word-statuses .wrong { color: #a24737; background: #ffe7e2; }
+.library-empty { display: grid; place-items: center; align-content: center; min-height: 300px; text-align: center; }
+.library-empty > span:not(.loader) { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 14px; border-radius: 50%; color: var(--mint); background: var(--mint-soft); font-size: 26px; }
+.library-empty h3 { margin: 0; font: 700 20px/1.3 Georgia, "Noto Serif SC", serif; }
+.library-empty p { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.library-message { margin: 18px 0 0; color: var(--coral); text-align: center; font-size: 12px; }
+
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgba(42,142,123,.28); outline-offset: 2px; }
 
 @media (max-width: 680px) {
   .topbar { flex-wrap: wrap; }
+  .view-switcher { order: 3; width: 100%; margin-left: 0; }
+  .view-switcher button { flex: 1; }
   .control-cluster { width: 100%; margin-left: 0; }
   .control-cluster .reset-button { margin-left: auto; }
   .book-card { min-height: 112px; }
   .book-card i { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dictation-card { min-height: 455px; }
+  .library-panel { padding: 20px 14px; }
+  .library-header { display: grid; align-items: start; gap: 16px; }
+  .library-search { width: 100%; }
+  .word-list { grid-template-columns: 1fr; }
 }
