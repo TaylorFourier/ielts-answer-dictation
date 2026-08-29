@@ -110,6 +110,7 @@ kbd { min-width: 48px; padding: 5px 7px; text-align: center; border: 1px solid #
 .view-switcher button span { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 3px; padding: 0 5px; border-radius: 999px; color: #a24737; background: #ffe7e2; font-size: 9px; }
 .view-switcher button.selected span { color: var(--ink); background: white; }
 .view-switcher + .control-cluster { margin-left: 4px; }
+.progress-export { min-height: 34px; margin-left: 4px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--mint); background: rgba(255,255,255,.76); cursor: pointer; font-size: 11px; font-weight: 800; }
 
 .book-card { min-height: 135px; }
 .book-card small { grid-column: 1 / -1; color: var(--mint); font-size: 11px; font-weight: 800; }
@@ -194,6 +195,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .topbar { flex-wrap: wrap; }
   .view-switcher { order: 3; width: 100%; margin-left: 0; }
   .view-switcher button { flex: 1; }
+  .progress-export { order: 4; width: 100%; margin-left: 0; }
   .control-cluster { width: 100%; margin-left: 0; }
   .control-cluster .reset-button { margin-left: auto; }
   .book-card { min-height: 112px; }

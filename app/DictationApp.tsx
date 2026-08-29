@@ -23,6 +23,11 @@ type BookProgress = {
   wrong: number[];
 };
 
+type ProgressSnapshot = {
+  version: 1;
+  progress: Partial<Record<BookId, Partial<BookProgress>>>;
+};
+
 const books: Array<{
   id: BookId;
   name: string;
@@ -62,6 +67,27 @@ const emptyProgress: Record<BookId, BookProgress> = {
   basic: { attempted: 0, correct: 0, mastered: [], practiced: [], wrong: [] },
   advanced: { attempted: 0, correct: 0, mastered: [], practiced: [], wrong: [] },
 };
+
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
+
+function assetUrl(path: string) {
+  return `${basePath}${path}`;
+}
+
+function progressStorageKey(bookId: BookId) {
+  return `ielts-dictation-progress:${bookId}`;
+}
+
+function makeBookProgress(value?: Partial<BookProgress>): BookProgress {
+  const mastered = Array.isArray(value?.mastered) ? value.mastered : [];
+  return {
+    attempted: Number(value?.attempted) || 0,
+    correct: Number(value?.correct) || 0,
+    mastered,
+    practiced: Array.isArray(value?.practiced) ? value.practiced : mastered,
+    wrong: Array.isArray(value?.wrong) ? value.wrong : [],
+  };
+}
 
 function shuffle<T>(items: T[]) {
   const copy = [...items];
@@ -104,26 +130,35 @@ export default function DictationApp() {
   const roundProgress = deck.length ? Math.min(100, ((position + 1) / deck.length) * 100) : 0;
 
   useEffect(() => {
-    const restored = { ...emptyProgress };
-    for (const item of books) {
+    let active = true;
+    const restoreProgress = async () => {
+      let seed: ProgressSnapshot | undefined;
       try {
-        const stored = localStorage.getItem(`ielts-dictation-progress:${item.id}`);
-        if (stored) {
-          const parsed = JSON.parse(stored) as Partial<BookProgress>;
-          const mastered = Array.isArray(parsed.mastered) ? parsed.mastered : [];
-          restored[item.id] = {
-            attempted: Number(parsed.attempted) || 0,
-            correct: Number(parsed.correct) || 0,
-            mastered,
-            practiced: Array.isArray(parsed.practiced) ? parsed.practiced : mastered,
-            wrong: Array.isArray(parsed.wrong) ? parsed.wrong : [],
-          };
-        }
+        const response = await fetch(assetUrl('/data/initial-progress.json'));
+        if (response.ok) seed = await response.json() as ProgressSnapshot;
       } catch {
-        // A malformed local record should never block practice.
+        // The practice experience still works when no seed file is available.
       }
-    }
-    setProgressByBook(restored);
+
+      const restored = { ...emptyProgress };
+      for (const item of books) {
+        try {
+          const stored = localStorage.getItem(progressStorageKey(item.id));
+          if (stored) {
+            restored[item.id] = makeBookProgress(JSON.parse(stored) as Partial<BookProgress>);
+          } else if (seed?.progress?.[item.id]) {
+            const imported = makeBookProgress(seed.progress[item.id]);
+            restored[item.id] = imported;
+            localStorage.setItem(progressStorageKey(item.id), JSON.stringify(imported));
+          }
+        } catch {
+          // A malformed local record should never block practice.
+        }
+      }
+      if (active) setProgressByBook(restored);
+    };
+    void restoreProgress();
+    return () => { active = false; };
   }, []);
 
   const startRound = useCallback((source: WordItem[], size: number) => {
@@ -143,7 +178,7 @@ export default function DictationApp() {
     const controller = new AbortController();
     setLoading(true);
     setMessage('');
-    fetch(`/data/${activeBook}.json`, { signal: controller.signal })
+    fetch(assetUrl(`/data/${activeBook}.json`), { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error('词库加载失败');
         return response.json() as Promise<WordItem[]>;
@@ -197,7 +232,7 @@ export default function DictationApp() {
         practiced,
         wrong,
       };
-      localStorage.setItem(`ielts-dictation-progress:${activeBook}`, JSON.stringify(next));
+      localStorage.setItem(progressStorageKey(activeBook), JSON.stringify(next));
       return { ...previous, [activeBook]: next };
     });
   }, [activeBook]);
@@ -289,7 +324,7 @@ export default function DictationApp() {
     if (!libraryAudioRef.current) return;
     setLibraryMessage('');
     try {
-      libraryAudioRef.current.src = item.audioUrl;
+      libraryAudioRef.current.src = assetUrl(item.audioUrl);
       libraryAudioRef.current.playbackRate = speed;
       libraryAudioRef.current.currentTime = 0;
       await libraryAudioRef.current.play();
@@ -298,9 +333,25 @@ export default function DictationApp() {
     }
   }, [speed]);
 
+  const exportProgress = useCallback(() => {
+    const snapshot: ProgressSnapshot = {
+      version: 1,
+      progress: progressByBook,
+    };
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'ielts-dictation-progress.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }, [progressByBook]);
+
   return (
     <main className="app-shell">
-      <audio ref={audioRef} src={current?.audioUrl} preload="metadata" playsInline />
+      <audio ref={audioRef} src={current ? assetUrl(current.audioUrl) : undefined} preload="metadata" playsInline />
       <audio ref={libraryAudioRef} preload="none" playsInline />
       <header className="topbar">
         <div className="brand-mark">听</div>
@@ -315,6 +366,7 @@ export default function DictationApp() {
             错词集 <span>{activeProgress.wrong.length}</span>
           </button>
         </nav>
+        <button className="progress-export" onClick={exportProgress}>导出进度</button>
         {activeView === 'practice' && (
           <div className="control-cluster">
             <label htmlFor="round-size">每轮</label>

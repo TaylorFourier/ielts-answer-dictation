@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "progress": {
+    "high-frequency": {
+      "attempted": 0,
+      "correct": 0,
+      "mastered": [],
+      "practiced": [],
+      "wrong": []
+    },
+    "basic": {
+      "attempted": 0,
+      "correct": 0,
+      "mastered": [],
+      "practiced": [],
+      "wrong": []
+    },
+    "advanced": {
+      "attempted": 0,
+      "correct": 0,
+      "mastered": [],
+      "practiced": [],
+      "wrong": []
+    }
+  }
+}
